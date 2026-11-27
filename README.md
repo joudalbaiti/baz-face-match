@@ -12,11 +12,16 @@ Only the detection and recognition models are loaded, which roughly halves the t
 
 A "surprise card" (Mr. Krabs) is not matched by face. It occasionally replaces a man's top match, as a joke for the crowd.
 
+## Try it
+
+Live demo: [huggingface.co/spaces/joudalbaiti/baz-face-match](https://huggingface.co/spaces/joudalbaiti/baz-face-match). The Space runs `space_app.py`, a Gradio version with the same model and matching, using a webcam or uploaded photo instead of the hands-free kiosk.
+
 ## Run it locally
 
 ```bash
 pip install -r requirements.txt
-python app.py          # http://localhost:8000
+python app.py          # kiosk version, http://localhost:8000
+python space_app.py    # Gradio version (pip install gradio)
 ```
 
 ## Build your own gallery
