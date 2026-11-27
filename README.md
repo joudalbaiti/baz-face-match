@@ -14,7 +14,7 @@ A "surprise card" (Mr. Krabs) is not matched by face. It occasionally replaces a
 
 ## Try it
 
-Live demo: [huggingface.co/spaces/joudalbaiti/baz-face-match](https://huggingface.co/spaces/joudalbaiti/baz-face-match). The Space runs `space_app.py`, a Gradio version with the same model and matching, using a webcam or uploaded photo instead of the hands-free kiosk.
+Live demo: the **Face match (BAZ Racing)** tab in my [AI Lab Space](https://huggingface.co/spaces/joudalbaiti/ai-lab). It runs `hf/baz_demo.py`, a Gradio version with the same model and matching, using a webcam or an uploaded photo instead of the hands-free kiosk. `space_app.py` is the same thing as a standalone app.
 
 ## Run it locally
 
