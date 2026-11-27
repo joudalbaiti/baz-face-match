@@ -13,7 +13,9 @@ import gradio as gr
 
 RAW = "https://raw.githubusercontent.com/joudalbaiti/baz-face-match/main/static/"
 
-GALLERY = [g for g in requests.get(RAW + "gallery.json", timeout=30).json() if "emb" in g]
+ALL = requests.get(RAW + "gallery.json", timeout=30).json()
+GALLERY = [g for g in ALL if "emb" in g]
+SURPRISES = [g for g in ALL if g.get("surprise")]
 MATRIX = np.array([g["emb"] for g in GALLERY], dtype=np.float32)
 
 
@@ -24,7 +26,7 @@ def _uri(path, mime):
 THUMBS = {g["thumb"]: _uri(g["thumb"], "image/jpeg") for g in GALLERY}
 LOGO = _uri("BLACK.png", "image/png")
 
-_fa, _lock = None, threading.Lock()
+_fa, _fa_det, _lock = None, None, threading.Lock()
 
 
 def _model():
@@ -37,6 +39,68 @@ def _model():
                                providers=["CPUExecutionProvider"])
             _fa.prepare(ctx_id=-1, det_size=(640, 640))
     return _fa
+
+
+def _detector():
+    # light 320px detector for the kiosk's "is someone there?" polling
+    global _fa_det
+    with _lock:
+        if _fa_det is None:
+            from insightface.app import FaceAnalysis
+            _fa_det = FaceAnalysis(name="buffalo_l", allowed_modules=["detection"],
+                                   providers=["CPUExecutionProvider"])
+            _fa_det.prepare(ctx_id=-1, det_size=(320, 320))
+    return _fa_det
+
+
+# ---------- kiosk API: the original iPad page calls these (joudalbaiti.github.io/baz/) ----------
+
+def _decode(data_url):
+    import cv2
+    buf = np.frombuffer(base64.b64decode(data_url.split(",", 1)[-1]), dtype=np.uint8)
+    return cv2.imdecode(buf, cv2.IMREAD_COLOR)
+
+
+def _biggest(faces):
+    return max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+
+
+def _box(face, img):
+    h, w = img.shape[:2]
+    x1, y1, x2, y2 = [float(v) for v in face.bbox]
+    return {"x": x1 / w, "y": y1 / h, "w": (x2 - x1) / w, "h": (y2 - y1) / h}
+
+
+def kiosk_detect(image: str) -> str:
+    img = _decode(image) if image else None
+    faces = _detector().get(img) if img is not None else []
+    if not faces:
+        return json.dumps({"face": False})
+    box = _box(_biggest(faces), img)
+    return json.dumps({"face": True, "box": box, "ratio": box["w"]})
+
+
+def kiosk_match(image: str) -> str:
+    import random
+    img = _decode(image) if image else None
+    if img is None:
+        return json.dumps({"ok": False, "error": "bad_image"})
+    faces = _model().get(img)
+    if not faces:
+        return json.dumps({"ok": False, "error": "no_face"})
+    face = _biggest(faces)
+    sims = MATRIX @ np.asarray(face.normed_embedding, dtype=np.float32)
+    order = np.argsort(-sims)
+    top = [{"name": GALLERY[i]["name"], "caption": GALLERY[i].get("caption", ""),
+            "thumb": RAW + GALLERY[i]["thumb"], "score": _score(sims[i])} for i in order[:3]]
+    best_gender = GALLERY[order[0]].get("gender", "")
+    for sp in SURPRISES:      # the cartoon card, shown now and then for fun
+        rule = sp["surprise"]
+        if best_gender == rule.get("when_match_is") and random.random() < rule.get("chance", 0.1):
+            top = [{"name": sp["name"], "caption": sp.get("caption", ""), "thumb": RAW + sp["thumb"],
+                    "score": round(random.uniform(88, 97), 1), "surprise": True}] + top[:2]
+            break
+    return json.dumps({"ok": True, "top": top, "box": _box(face, img)})
 
 
 def _score(cos):
@@ -106,6 +170,9 @@ def ui():
     gr.Markdown("InsightFace `buffalo_l` turns your face into a 512-dimension embedding, then cosine similarity "
                 f"ranks it against {len(GALLERY)} people known for managing projects. "
                 "The first match takes a little longer while the model loads. "
+                "**[Open the original iPad kiosk version](https://joudalbaiti.github.io/baz/)** · "
                 "[Code on GitHub](https://github.com/joudalbaiti/baz-face-match)")
     btn.click(match, cam, out)
     cam.change(match, cam, out)
+    gr.api(kiosk_detect, api_name="baz_detect")
+    gr.api(kiosk_match, api_name="baz_match")
