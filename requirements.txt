@@ -1,0 +1,8 @@
+insightface==2.0
+onnxruntime==1.24.4
+opencv-python-headless
+fastapi
+uvicorn[standard]
+numpy<3
+huggingface_hub
+modal
